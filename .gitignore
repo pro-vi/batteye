@@ -1,0 +1,7 @@
+batteye
+*.db
+*.sqlite
+.claude/
+.cocc/
+logs/
+.journal/
