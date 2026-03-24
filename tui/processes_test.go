@@ -11,214 +11,85 @@ import (
 
 func newTestProcessModel() *ProcessModel {
 	th := theme.NewDefaultTheme()
-	pm := NewProcessModel(th)
-	pm.SetFocused(true)
-	pm.SetSnapshot(model.DisplaySnapshot{
+	p := NewProcessModel(th)
+	p.SetSize(80, 30)
+	p.SetFocused(true)
+
+	snap := model.DisplaySnapshot{
 		AppGroups: []model.AppGroup{
-			{
-				Name:        "Chrome",
-				TotalCPUPct: 45.2,
-				EstWatts:    3.4,
-				Instances: []model.ProcessInfo{
-					{PID: 1234, Name: "chrome", CPUPct: 30.1},
-					{PID: 5678, Name: "chrome", CPUPct: 15.1},
-				},
-			},
-			{
-				Name:        "Slack",
-				TotalCPUPct: 12.0,
-				EstWatts:    0.9,
-				Instances: []model.ProcessInfo{
-					{PID: 2345, Name: "slack", CPUPct: 12.0},
-				},
-			},
-			{
-				Name:        "Terminal",
-				TotalCPUPct: 5.0,
-				EstWatts:    0.3,
-				Instances: []model.ProcessInfo{
-					{PID: 3456, Name: "terminal", CPUPct: 5.0},
-				},
-			},
+			{Name: "Chrome", Coalition: "Chrome", TotalCPUPct: 45, EstWatts: 3.4, CostMinPerHour: 12},
+			{Name: "Slack", Coalition: "Slack", TotalCPUPct: 12, EstWatts: 0.9, CostMinPerHour: 3},
+			{Name: "VSCode", Coalition: "VSCode", TotalCPUPct: 8, EstWatts: 0.6, CostMinPerHour: 2},
 		},
-	})
-	return pm
+	}
+	p.SetSnapshot(snap)
+	return p
 }
 
-func sendKey(pm *ProcessModel, r rune) *ProcessModel {
-	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}
-	updated, _ := pm.Update(msg)
-	return updated.(*ProcessModel)
-}
+func TestProcessModel_SelectWithSpace(t *testing.T) {
+	p := newTestProcessModel()
 
-func sendSpecialKey(pm *ProcessModel, kt tea.KeyType) *ProcessModel {
-	msg := tea.KeyMsg{Type: kt}
-	updated, _ := pm.Update(msg)
-	return updated.(*ProcessModel)
-}
+	space := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}}
+	p.Update(space)
 
-func TestCursorMovementJK(t *testing.T) {
-	pm := newTestProcessModel()
-
-	if pm.cursor != 0 {
-		t.Fatalf("expected initial cursor at 0, got %d", pm.cursor)
+	names := p.SelectedAppNames()
+	if len(names) != 1 || names[0] != "Chrome" {
+		t.Errorf("expected [Chrome] selected, got %v", names)
 	}
 
-	// j moves down
-	pm = sendKey(pm, 'j')
-	if pm.cursor != 1 {
-		t.Errorf("after j: expected cursor 1, got %d", pm.cursor)
-	}
-
-	pm = sendKey(pm, 'j')
-	if pm.cursor != 2 {
-		t.Errorf("after 2nd j: expected cursor 2, got %d", pm.cursor)
-	}
-
-	// k moves up
-	pm = sendKey(pm, 'k')
-	if pm.cursor != 1 {
-		t.Errorf("after k: expected cursor 1, got %d", pm.cursor)
-	}
-
-	// k at top clamps to 0
-	pm = sendKey(pm, 'k')
-	pm = sendKey(pm, 'k')
-	if pm.cursor != 0 {
-		t.Errorf("after extra k: expected cursor 0, got %d", pm.cursor)
-	}
-
-	// j past end clamps to last
-	pm = sendKey(pm, 'j')
-	pm = sendKey(pm, 'j')
-	pm = sendKey(pm, 'j')
-	pm = sendKey(pm, 'j')
-	if pm.cursor != 2 {
-		t.Errorf("after extra j: expected cursor clamped to 2, got %d", pm.cursor)
+	p.Update(space)
+	names = p.SelectedAppNames()
+	if len(names) != 0 {
+		t.Errorf("expected empty selection, got %v", names)
 	}
 }
 
-func TestExpandCollapseHL(t *testing.T) {
-	pm := newTestProcessModel()
+func TestProcessModel_SortCycle(t *testing.T) {
+	p := newTestProcessModel()
 
-	// Initially no groups expanded
-	if pm.expanded[0] {
-		t.Fatal("expected group 0 not expanded initially")
+	if p.sortBy != "watts" {
+		t.Fatalf("initial sort should be watts, got %s", p.sortBy)
 	}
 
-	// l expands group at cursor (group 0)
-	pm = sendKey(pm, 'l')
-	if !pm.expanded[0] {
-		t.Error("expected group 0 to be expanded after l")
+	sKey := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}}
+	p.Update(sKey)
+	if p.sortBy != "cpu" {
+		t.Errorf("after 1st s: expected cpu, got %s", p.sortBy)
 	}
 
-	// Now row count should include children: 3 groups + 2 children = 5 rows
-	if pm.rowCount() != 5 {
-		t.Errorf("expected 5 rows with expanded group, got %d", pm.rowCount())
+	p.Update(sKey)
+	if p.sortBy != "name" {
+		t.Errorf("after 2nd s: expected name, got %s", p.sortBy)
 	}
 
-	// h collapses group at cursor
-	pm = sendKey(pm, 'h')
-	if pm.expanded[0] {
-		t.Error("expected group 0 to be collapsed after h")
-	}
-
-	if pm.rowCount() != 3 {
-		t.Errorf("expected 3 rows after collapse, got %d", pm.rowCount())
+	p.Update(sKey)
+	if p.sortBy != "watts" {
+		t.Errorf("after 3rd s: expected watts, got %s", p.sortBy)
 	}
 }
 
-func TestSelectDeselectSpace(t *testing.T) {
-	pm := newTestProcessModel()
+func TestProcessModel_SelectAll(t *testing.T) {
+	p := newTestProcessModel()
 
-	// Nothing selected initially
-	if len(pm.selected) != 0 {
-		t.Fatalf("expected no selections initially, got %d", len(pm.selected))
-	}
+	aKey := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}}
+	p.Update(aKey)
 
-	// space selects group at cursor
-	pm = sendSpecialKey(pm, tea.KeySpace)
-	if !pm.selected[0] {
-		t.Error("expected group 0 selected after space")
-	}
-
-	// space again deselects
-	pm = sendSpecialKey(pm, tea.KeySpace)
-	if pm.selected[0] {
-		t.Error("expected group 0 deselected after second space")
-	}
-
-	// Move down and select group 1
-	pm = sendKey(pm, 'j')
-	pm = sendSpecialKey(pm, tea.KeySpace)
-	if !pm.selected[1] {
-		t.Error("expected group 1 selected")
-	}
-
-	names := pm.SelectedAppNames()
-	if len(names) != 1 || names[0] != "Slack" {
-		t.Errorf("expected selected app 'Slack', got %v", names)
-	}
-}
-
-func TestSortCycling(t *testing.T) {
-	pm := newTestProcessModel()
-
-	if pm.sortBy != "watts" {
-		t.Fatalf("expected initial sort 'watts', got %s", pm.sortBy)
-	}
-
-	pm = sendKey(pm, 's')
-	if pm.sortBy != "cpu" {
-		t.Errorf("after 1st s: expected sort 'cpu', got %s", pm.sortBy)
-	}
-
-	pm = sendKey(pm, 's')
-	if pm.sortBy != "name" {
-		t.Errorf("after 2nd s: expected sort 'name', got %s", pm.sortBy)
-	}
-
-	pm = sendKey(pm, 's')
-	if pm.sortBy != "watts" {
-		t.Errorf("after 3rd s: expected sort 'watts' (wrap), got %s", pm.sortBy)
-	}
-}
-
-func TestSelectAll(t *testing.T) {
-	pm := newTestProcessModel()
-
-	// a selects all
-	pm = sendKey(pm, 'a')
-	for i := range pm.groups {
-		if !pm.selected[i] {
-			t.Errorf("expected group %d selected after 'a'", i)
-		}
-	}
-
-	names := pm.SelectedAppNames()
+	names := p.SelectedAppNames()
 	if len(names) != 3 {
-		t.Errorf("expected 3 selected apps, got %d", len(names))
+		t.Errorf("expected 3 selected, got %d", len(names))
 	}
 
-	// a again deselects all
-	pm = sendKey(pm, 'a')
-	if len(pm.selected) != 0 {
-		t.Errorf("expected all deselected after second 'a', got %d selected", len(pm.selected))
+	p.Update(aKey)
+	names = p.SelectedAppNames()
+	if len(names) != 0 {
+		t.Errorf("expected 0 selected, got %d", len(names))
 	}
 }
 
-func TestJumpTopBottom(t *testing.T) {
-	pm := newTestProcessModel()
-
-	// G jumps to bottom
-	pm = sendKey(pm, 'G')
-	if pm.cursor != 2 {
-		t.Errorf("after G: expected cursor at 2, got %d", pm.cursor)
-	}
-
-	// g jumps to top
-	pm = sendKey(pm, 'g')
-	if pm.cursor != 0 {
-		t.Errorf("after g: expected cursor at 0, got %d", pm.cursor)
+func TestProcessModel_ViewRendersTable(t *testing.T) {
+	p := newTestProcessModel()
+	view := p.View()
+	if len(view) == 0 {
+		t.Error("view should not be empty")
 	}
 }

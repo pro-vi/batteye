@@ -257,13 +257,17 @@ func (a *App) View() string {
 
 	helpBar := a.renderHelpBar()
 
+	var composed string
 	if a.showHelp {
-		return lipgloss.JoinVertical(lipgloss.Left,
+		composed = lipgloss.JoinVertical(lipgloss.Left,
 			headerView, middleSection, helpBar, a.renderHelpOverlay())
+	} else {
+		composed = lipgloss.JoinVertical(lipgloss.Left,
+			headerView, middleSection, helpBar)
 	}
 
-	return lipgloss.JoinVertical(lipgloss.Left,
-		headerView, middleSection, helpBar)
+	// Final clamp: guarantee output fits exactly in terminal dimensions.
+	return lipgloss.Place(a.Width, a.Height, lipgloss.Left, lipgloss.Top, composed)
 }
 
 func (a *App) cyclePanels() {
@@ -374,7 +378,7 @@ func (a *App) renderHelpOverlay() string {
 		lines = append(lines, fmt.Sprintf("  %s  %s", key.Render(fmt.Sprintf("%-6s", b.k)), desc.Render(b.d)))
 	}
 	content := lipgloss.JoinVertical(lipgloss.Left, lines...)
-	return panelBox(a.theme, "Keys", content, 40, len(binds)+3, false)
+	return bordered(a.theme, 40, len(binds)+3, false).Render(content)
 }
 
 func tickCmd() tea.Cmd {

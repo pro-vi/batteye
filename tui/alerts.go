@@ -106,7 +106,7 @@ func (a *AlertsModel) View() string {
 		}
 	}
 
-	return panelBox(a.theme, "Alerts", b.String(), a.width, a.height, a.focused)
+	return bordered(a.theme, a.width, a.height, a.focused).Render(b.String())
 }
 
 func (a *AlertsModel) buildLines() []string {

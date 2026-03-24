@@ -12,7 +12,10 @@ import (
 func newTestApp() *App {
 	th := theme.NewDefaultTheme()
 	pred := model.NewPredictor()
-	return NewApp(pred, th)
+	app := NewApp(pred, th)
+	// Simulate WindowSizeMsg so panels get sized before use.
+	app.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	return app
 }
 
 func TestNewAppCreatesAllFourPanels(t *testing.T) {
@@ -113,24 +116,24 @@ func TestJKForwardedToActivePanel(t *testing.T) {
 	app.Update(SampleUpdatedMsg{Snap: snap})
 
 	proc := app.Panels[PanelProcesses].(*ProcessModel)
-	if proc.cursor != 0 {
-		t.Fatalf("expected cursor at 0, got %d", proc.cursor)
+	if proc.table.Cursor() != 0 {
+		t.Fatalf("expected cursor at 0, got %d", proc.table.Cursor())
 	}
 
-	// Press j to move down
+	// Press j to move down (handled by bubbles/table)
 	jKey := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}}
 	app.Update(jKey)
 
-	if proc.cursor != 1 {
-		t.Errorf("after j: expected cursor at 1, got %d", proc.cursor)
+	if proc.table.Cursor() != 1 {
+		t.Errorf("after j: expected cursor at 1, got %d", proc.table.Cursor())
 	}
 
 	// Press k to move up
 	kKey := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}}
 	app.Update(kKey)
 
-	if proc.cursor != 0 {
-		t.Errorf("after k: expected cursor at 0, got %d", proc.cursor)
+	if proc.table.Cursor() != 0 {
+		t.Errorf("after k: expected cursor at 0, got %d", proc.table.Cursor())
 	}
 }
 

@@ -6,34 +6,28 @@ import (
 	"batteye/theme"
 )
 
-// panelBox wraps content in a bordered box with a title as the first line.
-func panelBox(th theme.Theme, title string, content string, width, height int, focused bool) string {
+// bordered returns a style that enforces exact width AND height.
+func bordered(th theme.Theme, width, height int, focused bool) lipgloss.Style {
 	borderColor := th.Palette()[theme.ColorMuted]
 	if focused {
 		borderColor = th.Palette()[theme.ColorPrimary]
 	}
-
-	titleLine := ""
-	if title != "" {
-		titleStyle := lipgloss.NewStyle().
-			Bold(true).
-			Foreground(th.Palette()[theme.ColorPrimary])
-		titleLine = titleStyle.Render(title) + "\n"
-	}
-
-	innerContent := titleLine + content
-
-	box := lipgloss.NewStyle().
+	s := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(borderColor).
-		Padding(0, 1)
-
+		BorderForeground(borderColor)
 	if width > 0 {
-		box = box.Width(width - 2)
+		s = s.Width(width - 2)
 	}
 	if height > 0 {
-		box = box.Height(height - 2)
+		s = s.Height(height - 2)
 	}
+	return s
+}
 
-	return box.Render(innerContent)
+func truncate(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max-1]) + "…"
 }

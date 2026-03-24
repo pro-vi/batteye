@@ -19,14 +19,11 @@ type HeaderModel struct {
 	height  int
 }
 
-func NewHeaderModel(th theme.Theme) *HeaderModel {
-	return &HeaderModel{theme: th}
-}
-
-func (h *HeaderModel) Panel() Panel                              { return PanelHeader }
-func (h *HeaderModel) SetFocused(focused bool)                   { h.focused = focused }
-func (h *HeaderModel) SetSize(width int, height int)             { h.width = width; h.height = height }
-func (h *HeaderModel) SetSnapshot(snap model.DisplaySnapshot)    { h.snap = snap }
+func NewHeaderModel(th theme.Theme) *HeaderModel  { return &HeaderModel{theme: th} }
+func (h *HeaderModel) Panel() Panel                { return PanelHeader }
+func (h *HeaderModel) SetFocused(focused bool)     { h.focused = focused }
+func (h *HeaderModel) SetSize(w, ht int)           { h.width = w; h.height = ht }
+func (h *HeaderModel) SetSnapshot(s model.DisplaySnapshot) { h.snap = s }
 func (h *HeaderModel) Update(msg tea.Msg) (PanelModel, tea.Cmd) { return h, nil }
 
 func (h *HeaderModel) View() string {
@@ -35,76 +32,56 @@ func (h *HeaderModel) View() string {
 	pal := h.theme.Palette()
 	muted := lipgloss.NewStyle().Foreground(pal[theme.ColorMuted])
 	text := lipgloss.NewStyle().Foreground(lipgloss.Color("#c0caf5"))
-	bold := text.Bold(true)
 
-	// Loading state
+	title := lipgloss.NewStyle().Bold(true).Foreground(pal[theme.ColorPrimary]).Render("⚡ batteye")
+
+	// Loading state — always render 2 content lines for consistent height
 	if bat.CurrentPct == 0 && pwr.PackageW == 0 && bat.CycleCount == 0 {
-		content := muted.Render("  Collecting first sample...")
-		return panelBox(h.theme, "⚡ batteye", content, h.width, h.height, false)
+		line1 := title + "  " + muted.Render("collecting...")
+		line2 := muted.Render(" ")
+		content := lipgloss.JoinVertical(lipgloss.Left, line1, line2)
+		return bordered(h.theme, h.width, h.height, false).Render(content)
 	}
 
-	// Battery bar with color coding
+	// Battery bar
 	barColor := pal[theme.ColorSuccess]
 	if bat.CurrentPct < 20 {
 		barColor = pal[theme.ColorDanger]
 	} else if bat.CurrentPct < 50 {
 		barColor = pal[theme.ColorWarning]
 	}
-	barStyle := lipgloss.NewStyle().Foreground(barColor)
-	emptyStyle := lipgloss.NewStyle().Foreground(pal[theme.ColorMuted])
+	filled := bat.CurrentPct * 15 / 100
+	if filled > 15 { filled = 15 }
+	bar := lipgloss.NewStyle().Foreground(barColor).Render(strings.Repeat("█", filled)) +
+		muted.Render(strings.Repeat("░", 15-filled))
+	pctStr := lipgloss.NewStyle().Foreground(barColor).Bold(true).Render(fmt.Sprintf("%d%%", bat.CurrentPct))
 
-	const barW = 20
-	filled := bat.CurrentPct * barW / 100
-	if filled > barW {
-		filled = barW
-	}
-	bar := barStyle.Render(strings.Repeat("█", filled)) +
-		emptyStyle.Render(strings.Repeat("░", barW-filled))
-	pctStr := barStyle.Bold(true).Render(fmt.Sprintf(" %d%%", bat.CurrentPct))
-
-	// Time remaining
-	timeStr := formatTimeRemaining(bat.TimeRemMin)
-
-	// Status line
-	status := "⏚ Discharging"
-	statusStyle := text
+	status := muted.Render("discharging")
 	if bat.IsCharging {
-		status = "⚡ Charging"
-		statusStyle = lipgloss.NewStyle().Foreground(pal[theme.ColorSuccess])
+		status = lipgloss.NewStyle().Foreground(pal[theme.ColorSuccess]).Render("charging")
 	}
 
-	// Build content
-	line1 := fmt.Sprintf(" %s%s  %s  %s",
-		bar, pctStr,
-		bold.Render(timeStr),
-		statusStyle.Render(status),
-	)
-
-	drainLabel := muted.Render("drain ")
-	cpuLabel := muted.Render("cpu ")
-	gpuLabel := muted.Render("gpu ")
-	healthLabel := muted.Render("health ")
-	cycleLabel := muted.Render("cycles ")
-
-	// Color drain by severity
 	drainColor := pal[theme.ColorSuccess]
 	if bat.DrainWatts > 15 {
 		drainColor = pal[theme.ColorDanger]
 	} else if bat.DrainWatts > 8 {
 		drainColor = pal[theme.ColorWarning]
 	}
-	drainVal := lipgloss.NewStyle().Foreground(drainColor).Bold(true)
 
-	line2 := fmt.Sprintf(" %s%s  %s%s  %s%s  %s%s  %s%s",
-		drainLabel, drainVal.Render(fmt.Sprintf("%.1fW", bat.DrainWatts)),
-		cpuLabel, text.Render(fmt.Sprintf("%.1fW", pwr.CPUW)),
-		gpuLabel, text.Render(fmt.Sprintf("%.1fW", pwr.GPUW)),
-		healthLabel, text.Render(fmt.Sprintf("%d%%", bat.HealthPct)),
-		cycleLabel, text.Render(fmt.Sprintf("%d", bat.CycleCount)),
-	)
+	line1 := fmt.Sprintf("%s  %s %s  %s  %s",
+		title, bar, pctStr,
+		text.Bold(true).Render(formatTimeRemaining(bat.TimeRemMin)),
+		status)
+
+	line2 := fmt.Sprintf("%s %s  %s %s  %s %s  %s %s  %s %s",
+		muted.Render("drain"), lipgloss.NewStyle().Foreground(drainColor).Bold(true).Render(fmt.Sprintf("%.1fW", bat.DrainWatts)),
+		muted.Render("cpu"), text.Render(fmt.Sprintf("%.1fW", pwr.CPUW)),
+		muted.Render("gpu"), text.Render(fmt.Sprintf("%.1fW", pwr.GPUW)),
+		muted.Render("health"), text.Render(fmt.Sprintf("%d%%", bat.HealthPct)),
+		muted.Render("cycles"), text.Render(fmt.Sprintf("%d", bat.CycleCount)))
 
 	content := lipgloss.JoinVertical(lipgloss.Left, line1, line2)
-	return panelBox(h.theme, "⚡ batteye", content, h.width, h.height, false)
+	return bordered(h.theme, h.width, h.height, false).Render(content)
 }
 
 func formatTimeRemaining(minutes float64) string {
@@ -114,7 +91,7 @@ func formatTimeRemaining(minutes float64) string {
 	h := int(minutes) / 60
 	m := int(minutes) % 60
 	if h > 0 {
-		return fmt.Sprintf("%dh %02dm", h, m)
+		return fmt.Sprintf("%dh%02dm", h, m)
 	}
 	return fmt.Sprintf("%dm", m)
 }
