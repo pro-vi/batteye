@@ -1,7 +1,9 @@
 batteye
+pmdiag
 *.db
 *.sqlite
 .claude/
 .cocc/
+.prov/
 logs/
 .journal/
